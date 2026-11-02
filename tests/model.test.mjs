@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {PocketConquestSession} from "../model.mjs";
+import {battleOdds, PocketConquestSession} from "../model.mjs";
 
 test("initial reinforcements, borders, and legal attacks are bounded", () => {
   const session = new PocketConquestSession("start", 3, 2);
@@ -24,11 +24,26 @@ test("attacks preserve armies, leave one behind, and resolve deterministic dice"
   const move = one.legalAttacks().find(candidate => candidate.from === 2);
   const beforeTotal = one.territories.reduce((sum, territory) => sum + territory.armies, 0);
   const result = one.attack(move.from, move.to, move.max);
+  assert.equal(Number.isInteger(result.odds.total), true);
+  assert.ok(result.before.fromArmies >= 1 && result.after.fromArmies >= 1);
   assert.equal(one.territories[move.from].armies >= 1, true);
   assert.equal(one.state.attackLog.length, 1);
   assert.deepEqual(result.attackerRolls, two.attack(move.from, move.to, move.max).attackerRolls);
   const afterTotal = one.territories.reduce((sum, territory) => sum + territory.armies, 0);
   assert.ok(afterTotal <= beforeTotal);
+});
+
+test("battle odds enumerate all bounded dice outcomes", () => {
+  for (const attack of [1, 2, 3]) {
+    for (const defend of [1, 2]) {
+      const odds = battleOdds(attack, defend);
+      assert.equal(odds.total, Math.pow(6, attack + defend));
+      assert.equal(odds.attackerWins + odds.defenderWins, odds.total);
+      assert.ok(odds.attackerWins >= 0 && odds.defenderWins >= 0);
+    }
+  }
+  assert.throws(() => battleOdds(0, 1));
+  assert.throws(() => battleOdds(3, 3));
 });
 
 test("a capture cannot leave an occupied territory with zero armies", () => {
