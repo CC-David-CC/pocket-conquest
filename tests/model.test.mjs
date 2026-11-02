@@ -31,6 +31,25 @@ test("attacks preserve armies, leave one behind, and resolve deterministic dice"
   assert.ok(afterTotal <= beforeTotal);
 });
 
+test("a capture cannot leave an occupied territory with zero armies", () => {
+  const base = new PocketConquestSession("capture-edge", 2, 1);
+  const snapshot = JSON.parse(base.encodeSave());
+  snapshot.payload.players = snapshot.payload.players.slice(0, 2);
+  snapshot.payload.territories.forEach(territory => {
+    territory.owner = 0;
+    territory.armies = 1;
+  });
+  snapshot.payload.territories[0].armies = 2;
+  snapshot.payload.territories[1].armies = 1;
+  snapshot.payload.territories[0].owner = 0;
+  snapshot.payload.territories[1].owner = 1;
+  snapshot.payload.phase = "attack";
+  snapshot.payload.reinforcements = 0;
+  const session = PocketConquestSession.fromSave(JSON.stringify(snapshot));
+  session.attack(0, 1, 1);
+  assert.ok(session.territories.every(territory => territory.armies >= 1));
+});
+
 test("fortify requires an owned path and leaves one army", () => {
   const session = new PocketConquestSession("fortify", 2, 1);
   session.placeReinforcement(0, session.reinforcements);

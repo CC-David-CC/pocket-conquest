@@ -150,11 +150,15 @@ export class PocketConquestSession {
     target.armies -= defenderLosses;
     let captured = false;
     if (target.armies === 0) {
-      captured = true;
-      const move = Math.max(1, Math.min(dice, source.armies - 1));
-      target.owner = source.owner;
-      target.armies = move;
-      source.armies -= move;
+      if (source.armies <= 1) {
+        target.armies = 1;
+      } else {
+        captured = true;
+        const move = Math.max(1, Math.min(dice, source.armies - 1));
+        target.owner = source.owner;
+        target.armies = move;
+        source.armies -= move;
+      }
     }
     this.#state.attackLog.push({turn: this.#state.turn, from, to, dice, attackerRolls, defenderRolls, captured});
     if (this.#state.attackLog.length > 200) this.#state.attackLog.shift();
