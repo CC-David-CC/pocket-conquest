@@ -1,7 +1,8 @@
 # Pocket Conquest — core rules
 
-Audience: grades 4–5+. Learning target: turn-taking, trade-offs, probability,
-and bounded risk decisions against a local AI.
+Audience: teen and adult. This is the full Risk-style tabletop game: armies,
+attacks, captures, elimination, and a single-player win. Tile Islands is the
+separate kid-friendly variant.
 
 ## Canonical state
 
