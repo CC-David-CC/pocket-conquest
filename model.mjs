@@ -8,6 +8,7 @@ import {
   oneOf,
   plainObject,
 } from "../shared/core.mjs";
+import {makeLearningReport} from "../shared/experience.mjs";
 
 export const POCKET_CONQUEST_APP_ID = "pocket-conquest";
 export const POCKET_CONQUEST_CONTENT_VERSION = "pocket-conquest-core-1";
@@ -98,6 +99,28 @@ export class PocketConquestSession {
     return clone(this.#state);
   }
 
+  get report() {
+    const humanTerritories = this.#state.territories.filter(territory => territory.owner === 0).length;
+    return makeLearningReport({
+      appId: POCKET_CONQUEST_APP_ID,
+      audience: "grade-4-5-plus",
+      phase: this.#state.phase,
+      stars: this.#state.result === "human-win" ? 3 : 0,
+      score: humanTerritories * 100,
+      firstTry: this.#state.result === "human-win" ? 1 : 0,
+      attempts: this.#state.turn,
+      hintsUsed: 0,
+      remaining: TERRITORY_COUNT - humanTerritories,
+      objectives: ["Take turns reinforcing, attacking, and fortifying until one player owns the map."],
+      details: {
+        territoriesOwned: humanTerritories,
+        attackLog: this.#state.attackLog.length,
+        winner: this.#state.winner,
+        result: this.#state.result,
+      },
+    });
+  }
+
   legalAttacks(player = this.#state.currentPlayer) {
     return legalAttacks(this.#state, player);
   }
@@ -139,6 +162,8 @@ export class PocketConquestSession {
     if (!integer(dice, 1, legal.max)) throw Error("Invalid attack dice count.");
     const source = this.#state.territories[from], target = this.#state.territories[to];
     const defendDice = Math.min(2, target.armies);
+    const before = {fromArmies: source.armies, toArmies: target.armies, toOwner: target.owner};
+    const odds = battleOdds(dice, defendDice);
     const attackerRolls = Array.from({length: dice}, () => this.#rng.int(1, 6)).sort((left, right) => right - left);
     const defenderRolls = Array.from({length: defendDice}, () => this.#rng.int(1, 6)).sort((left, right) => right - left);
     let attackerLosses = 0, defenderLosses = 0;
@@ -164,7 +189,11 @@ export class PocketConquestSession {
     if (this.#state.attackLog.length > 200) this.#state.attackLog.shift();
     this.#finishIfEliminated();
     this.#state.rngState = this.#rng.state;
-    return {attackerRolls, defenderRolls, attackerLosses, defenderLosses, captured, result: this.explanation()};
+    return {
+      attackerRolls, defenderRolls, attackerLosses, defenderLosses, captured, odds,
+      before, after: {fromArmies: source.armies, toArmies: target.armies, toOwner: target.owner},
+      result: this.explanation(),
+    };
   }
 
   finishAttack() {
@@ -303,6 +332,35 @@ function reinforcementsFor(state, player) {
   const territories = state.territories.filter(territory => territory.owner === player).length;
   const bonuses = REGIONS.filter(region => regionControlled(state, player, region)).length * 2;
   return Math.max(3, Math.floor(territories / 3)) + bonuses;
+}
+
+export function battleOdds(attackDice, defendDice) {
+  if (!integer(attackDice, 1, 3) || !integer(defendDice, 1, 2)) throw Error("Invalid dice odds.");
+  let attackerWins = 0, total = 0;
+  for (const attacker of diceRolls(attackDice)) {
+    for (const defender of diceRolls(defendDice)) {
+      total++;
+      const attack = [...attacker].sort((left, right) => right - left);
+      const defend = [...defender].sort((left, right) => right - left);
+      let defenderLosses = 0;
+      for (let index = 0; index < Math.min(attack.length, defend.length); index++) {
+        if (attack[index] > defend[index]) defenderLosses++;
+      }
+      if (defenderLosses > 0) attackerWins++;
+    }
+  }
+  return {attackerWins, defenderWins: total - attackerWins, total};
+}
+
+function diceRolls(count) {
+  const rolls = [[]];
+  for (let die = 0; die < count; die++) {
+    const next = [];
+    for (const roll of rolls) for (let value = 1; value <= 6; value++) next.push([...roll, value]);
+    rolls.length = 0;
+    rolls.push(...next);
+  }
+  return rolls;
 }
 
 function legalAttacks(state, player) {
