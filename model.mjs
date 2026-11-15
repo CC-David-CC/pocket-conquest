@@ -7,9 +7,9 @@ import {
   integer,
   oneOf,
   plainObject,
-} from "../shared/core.mjs";
-import {makeLearningReport} from "../shared/experience.mjs";
-import {battleOdds} from "../shared/odds.mjs";
+} from "@webos/learning-game-core/core";
+import {makeLearningReport} from "@webos/learning-game-core/experience";
+import {battleOdds} from "@webos/learning-game-core/odds";
 
 export {battleOdds};
 
