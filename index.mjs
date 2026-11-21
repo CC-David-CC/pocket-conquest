@@ -1,0 +1,257 @@
+import {PocketConquestSession} from './model.mjs';
+import {computeLayout} from './layout.mjs';
+
+function createElement(host, tag, className, text) {
+  if (host?.ui?.make) {
+    return host.ui.make(tag, className, text);
+  }
+  if (typeof document !== 'undefined') {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (text) el.textContent = text;
+    return el;
+  }
+  return {
+    tagName: tag.toUpperCase(),
+    className: className || '',
+    dataset: {},
+    children: [],
+    style: {},
+    append(...kids) { this.children.push(...kids); },
+    replaceChildren(...kids) { this.children = kids ? [...kids] : []; },
+    setAttribute() {},
+    removeAttribute() {},
+    classList: { add() {}, remove() {}, contains() { return false; } },
+    addEventListener() {},
+    removeEventListener() {}
+  };
+}
+
+export function mount(host, options = {}) {
+  const root = createElement(host, 'div', 'pocket-conquest-app');
+
+  let session = new PocketConquestSession(`conquest-${Date.now()}`, options.players || 3, options.difficulty || 2);
+  let selectedSource = null;
+  let disposed = false;
+  let resizeObserver = null;
+
+  // Header
+  const header = createElement(host, 'header', 'conquest-header');
+  const titleGroup = createElement(host, 'div', 'conquest-title-group');
+  const title = createElement(host, 'h1', 'conquest-title', '⚔️ Pocket Conquest');
+  titleGroup.append(title);
+
+  const stats = createElement(host, 'div', 'conquest-stats');
+  const turnBadge = createElement(host, 'span', 'conquest-badge conquest-turn');
+  const phaseBadge = createElement(host, 'span', 'conquest-badge conquest-phase');
+  const armyBadge = createElement(host, 'span', 'conquest-badge conquest-armies');
+
+  stats.append(turnBadge, phaseBadge, armyBadge);
+  header.append(titleGroup, stats);
+
+  // Main Container
+  const main = createElement(host, 'main', 'conquest-main');
+
+  // Left: 6x4 Map
+  const mapSection = createElement(host, 'section', 'conquest-map-section');
+  mapSection.setAttribute?.('aria-label', 'Tactical Map');
+  const mapGrid = createElement(host, 'div', 'conquest-map-grid');
+  mapSection.append(mapGrid);
+
+  // Right: Command Console & Battle Intel
+  const sidebar = createElement(host, 'aside', 'conquest-sidebar');
+  sidebar.setAttribute?.('aria-label', 'Command Console');
+
+  // Footer Actions
+  const controls = createElement(host, 'footer', 'conquest-controls');
+  const actionBtn = createElement(host, 'button', 'conquest-btn conquest-btn-primary', 'Proceed');
+  const restartBtn = createElement(host, 'button', 'conquest-btn conquest-btn-outline', '🏳️ New Campaign');
+  restartBtn.onclick = () => {
+    session = new PocketConquestSession(`conquest-${Date.now()}`, 3, 2);
+    selectedSource = null;
+    render();
+  };
+
+  controls.append(actionBtn, restartBtn);
+
+  main.append(mapSection, sidebar);
+  root.append(header, main, controls);
+
+  function executeAiTurnsIfNeeded() {
+    while (session.phase !== 'over' && session.players[session.currentPlayer]?.kind === 'ai') {
+      try {
+        session.runAiTurn();
+      } catch {
+        break;
+      }
+    }
+    render();
+  }
+
+  function handleTerritoryClick(territory) {
+    if (session.phase === 'over' || session.currentPlayer !== 0) return;
+
+    if (session.phase === 'reinforce') {
+      if (territory.owner === 0 && session.reinforcements > 0) {
+        session.placeReinforcement(territory.id, 1);
+        render();
+      }
+      return;
+    }
+
+    if (session.phase === 'attack') {
+      if (selectedSource === null) {
+        if (territory.owner === 0 && territory.armies > 1) {
+          selectedSource = territory.id;
+          render();
+        }
+      } else {
+        if (territory.id === selectedSource) {
+          selectedSource = null;
+          render();
+        } else if (territory.owner === 0 && territory.armies > 1) {
+          selectedSource = territory.id;
+          render();
+        } else if (territory.owner !== 0) {
+          // Attempt attack
+          const legal = session.legalAttacks().find(a => a.from === selectedSource && a.to === territory.id);
+          if (legal) {
+            session.attack(selectedSource, territory.id, legal.max);
+            selectedSource = null;
+            if (session.phase === 'over') {
+              render();
+            } else {
+              render();
+            }
+          }
+        }
+      }
+      return;
+    }
+
+    if (session.phase === 'fortify') {
+      if (selectedSource === null) {
+        if (territory.owner === 0 && territory.armies > 1) {
+          selectedSource = territory.id;
+          render();
+        }
+      } else {
+        if (territory.id === selectedSource) {
+          selectedSource = null;
+          render();
+        } else if (territory.owner === 0) {
+          const legal = session.legalFortifies().find(f => f.from === selectedSource && f.to === territory.id);
+          if (legal) {
+            session.fortify(selectedSource, territory.id, legal.max);
+            selectedSource = null;
+            session.endTurn();
+            executeAiTurnsIfNeeded();
+          }
+        }
+      }
+      return;
+    }
+  }
+
+  function renderMap() {
+    mapGrid.replaceChildren();
+    const territories = session.territories;
+    territories.forEach(t => {
+      const cell = createElement(host, 'button', `conquest-cell owner-${t.owner} region-${t.region}`);
+      if (selectedSource === t.id) cell.classList?.add('selected-source');
+
+      const idTag = createElement(host, 'div', 'cell-id', `S-${t.id}`);
+      const armiesCount = createElement(host, 'div', 'cell-armies', `🎖️ ${t.armies}`);
+      const ownerName = createElement(host, 'div', 'cell-owner', t.owner === 0 ? 'BLUE (You)' : t.owner === 1 ? 'RED (AI 1)' : 'GREEN (AI 2)');
+
+      cell.append(idTag, armiesCount, ownerName);
+      cell.onclick = () => handleTerritoryClick(t);
+      mapGrid.append(cell);
+    });
+  }
+
+  function renderSidebar() {
+    sidebar.replaceChildren();
+    const state = session.state;
+    turnBadge.textContent = `Turn ${state.turn}`;
+    phaseBadge.textContent = `Phase: ${session.phase.toUpperCase()}`;
+    armyBadge.textContent = session.phase === 'reinforce' ? `Reinforcements: ${session.reinforcements}` : `Player: ${session.currentPlayer === 0 ? 'YOU' : 'AI'}`;
+
+    const intelBox = createElement(host, 'div', 'conquest-card intel-card');
+    const intelTitle = createElement(host, 'h3', 'intel-title', 'Strategic Directive');
+    const directiveText = createElement(host, 'p', 'intel-text');
+
+    if (session.phase === 'over') {
+      intelTitle.textContent = session.winner === 0 ? '🏆 VICTORY!' : '💀 DEFEAT';
+      directiveText.textContent = session.winner === 0 ? 'All enemy strongholds captured! The continent is secured under your banner.' : 'Your armies have been eliminated. Reorganize forces for a new campaign.';
+      actionBtn.textContent = 'Campaign Finished';
+      actionBtn.onclick = null;
+    } else if (session.phase === 'reinforce') {
+      directiveText.textContent = session.reinforcements > 0 ? `Click your territories to station ${session.reinforcements} reinforcements.` : 'All reinforcements stationed. Ready to advance to the Attack phase.';
+      actionBtn.textContent = 'Advance to Attack ▶';
+      actionBtn.onclick = () => {
+        if (session.reinforcements === 0) {
+          session.finishReinforcement();
+          render();
+        }
+      };
+    } else if (session.phase === 'attack') {
+      directiveText.textContent = selectedSource !== null ? `Sector S-${selectedSource} ready to assault. Tap an adjacent enemy territory.` : 'Tap an owned sector with >1 armies to target an assault, or finish attacks.';
+      actionBtn.textContent = 'Finish Attacks -> Fortify ▶';
+      actionBtn.onclick = () => {
+        session.finishAttack();
+        selectedSource = null;
+        render();
+      };
+    } else if (session.phase === 'fortify') {
+      directiveText.textContent = selectedSource !== null ? `Moving armies from S-${selectedSource}. Tap an owned destination.` : 'Optionally reposition armies along connected lines, or pass turn.';
+      actionBtn.textContent = 'Pass Fortify & End Turn ▶';
+      actionBtn.onclick = () => {
+        session.endTurn();
+        selectedSource = null;
+        executeAiTurnsIfNeeded();
+      };
+    }
+
+    intelBox.append(intelTitle, directiveText);
+
+    // Territory summary
+    const statusBox = createElement(host, 'div', 'conquest-card status-card');
+    const humanCount = session.territories.filter(t => t.owner === 0).length;
+    const ai1Count = session.territories.filter(t => t.owner === 1).length;
+    const ai2Count = session.territories.filter(t => t.owner === 2).length;
+
+    const tally = createElement(host, 'div', 'conquest-tally', `Territories: You ${humanCount} | AI 1: ${ai1Count} | AI 2: ${ai2Count}`);
+    statusBox.append(tally);
+
+    sidebar.append(intelBox, statusBox);
+  }
+
+  function render() {
+    if (disposed) return;
+    renderMap();
+    renderSidebar();
+  }
+
+  render();
+
+  if (typeof ResizeObserver !== 'undefined' && root.getBoundingClientRect) {
+    resizeObserver = new ResizeObserver(() => {
+      const rect = root.getBoundingClientRect();
+      const layout = computeLayout(rect.width, rect.height);
+      if (root.dataset) root.dataset.tier = layout.tier;
+    });
+    resizeObserver.observe(root);
+  }
+
+  return {
+    element: root,
+    session,
+    dispose() {
+      disposed = true;
+      resizeObserver?.disconnect();
+      resizeObserver = null;
+      root.replaceChildren?.();
+    }
+  };
+}

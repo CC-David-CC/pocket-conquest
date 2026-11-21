@@ -1,0 +1,15 @@
+{
+  "id": "pocket-conquest",
+  "name": "Pocket Conquest",
+  "category": "Games",
+  "version": "0.1.0",
+  "description": "Tactical turn-based tabletop territory conquest featuring dice combat, army reinforcements, and strategic fortification across a 24-sector regional map.",
+  "entry": "index.mjs",
+  "window": {
+    "title": "Pocket Conquest",
+    "width": 960,
+    "height": 680,
+    "minWidth": 360,
+    "minHeight": 440
+  }
+}
