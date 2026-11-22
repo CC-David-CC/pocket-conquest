@@ -28,7 +28,7 @@ function createElement(host, tag, className, text) {
 }
 
 export function mount(host, options = {}) {
-  const root = createElement(host, 'div', 'pocket-conquest-app');
+  const root = createElement(host, 'div', 'window-content pocket-conquest-app');
 
   let session = new PocketConquestSession(`conquest-${Date.now()}`, options.players || 3, options.difficulty || 2);
   let selectedSource = null;

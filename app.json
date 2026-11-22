@@ -11,5 +11,8 @@
     "height": 680,
     "minWidth": 360,
     "minHeight": 440
-  }
+  },
+  "assets": [
+    "index.css"
+  ]
 }
