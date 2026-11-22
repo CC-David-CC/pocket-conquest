@@ -73,9 +73,9 @@
 
 .conquest-map-grid {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 8px;
-  height: 100%;
+  align-content: start;
 }
 
 .conquest-cell {
@@ -188,53 +188,53 @@
   border: 1px solid #546e7a;
 }
 
-/* Tier 1: Phone (< 768px) */
-@media (max-width: 768px) {
-  .pocket-conquest-app {
-    padding: 8px;
-    gap: 8px;
-  }
-  .conquest-main {
-    flex-direction: column;
-  }
-  .conquest-map-section {
-    flex: 0 0 auto;
-  }
-  .conquest-map-grid {
-    gap: 4px;
-  }
-  .cell-armies {
-    font-size: 0.95rem;
-  }
-  .cell-owner {
-    display: none;
-  }
+.pocket-conquest-app[data-tier="phone"] {
+  padding: 8px;
+  gap: 8px;
 }
 
-/* Tier 2: 1080p Desktop (1024px to 2559px) */
-@media (min-width: 1024px) and (max-width: 2559px) {
-  .conquest-map-section {
-    flex: 1 1 600px;
-  }
-  .conquest-sidebar {
-    flex: 0 0 320px;
-  }
+.pocket-conquest-app[data-tier="phone"] .conquest-main {
+  flex-direction: column;
 }
 
-/* Tier 3: 4K UHD (>= 2560px) */
-@media (min-width: 2560px) {
-  :root {
-    --conquest-touch-target: 56px;
-  }
-  .pocket-conquest-app {
-    padding: 24px;
-    gap: 20px;
-    font-size: 1.3rem;
-  }
-  .conquest-title {
-    font-size: 2rem;
-  }
-  .cell-armies {
-    font-size: 1.8rem;
-  }
+.pocket-conquest-app[data-tier="phone"] .conquest-map-section {
+  flex: 0 0 auto;
+}
+
+.pocket-conquest-app[data-tier="phone"] .conquest-map-grid {
+  gap: 4px;
+}
+
+.pocket-conquest-app[data-tier="phone"] .cell-armies {
+  font-size: 0.95rem;
+}
+
+.pocket-conquest-app[data-tier="phone"] .cell-owner {
+  display: none;
+}
+
+.pocket-conquest-app[data-tier="desktop"] .conquest-map-section {
+  flex: 1 1 600px;
+}
+
+.pocket-conquest-app[data-tier="desktop"] .conquest-sidebar {
+  flex: 0 0 320px;
+}
+
+.pocket-conquest-app[data-tier="4k"] {
+  --conquest-touch-target: 56px;
+}
+
+.pocket-conquest-app[data-tier="4k"] {
+  padding: 24px;
+  gap: 20px;
+  font-size: 1.3rem;
+}
+
+.pocket-conquest-app[data-tier="4k"] .conquest-title {
+  font-size: 2rem;
+}
+
+.pocket-conquest-app[data-tier="4k"] .cell-armies {
+  font-size: 1.8rem;
 }
