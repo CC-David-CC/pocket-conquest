@@ -420,8 +420,10 @@ function validatePayload(state) {
   } else if (state.result !== null || state.winner !== null || !owners.has(state.currentPlayer)) {
     throw Error("Invalid active conquest turn.");
   }
-  if (state.phase === "reinforce" && state.reinforcements < 1) throw Error("Active reinforcement must have armies.");
-  if ((state.phase === "attack" || state.phase === "fortify") && state.reinforcements !== 0) throw Error("Attack phase left reinforcements.");
+  // Placing the last piece and advancing the turn are separate player actions.
+  // A save between them must retain the board and the enabled advance button.
+  const available = state.phase === "reinforce" ? reinforcementsFor(state, state.currentPlayer) : 0;
+  if (state.reinforcements > available) throw Error("Invalid remaining reinforcements.");
   for (const entry of state.attackLog) {
     if (!exactKeys(entry, ["turn", "from", "to", "dice", "attackerRolls", "defenderRolls", "captured"]) ||
         !integer(entry.turn, 1, state.turn) || !integer(entry.from, 0, TERRITORY_COUNT - 1) ||

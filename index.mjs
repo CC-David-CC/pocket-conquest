@@ -39,7 +39,7 @@ export function mount(host, options = {}) {
   // Header
   const header = createElement(host, 'header', 'conquest-header');
   const titleGroup = createElement(host, 'div', 'conquest-title-group');
-  const title = createElement(host, 'h1', 'conquest-title', '⚔️ Pocket Conquest');
+  const title = createElement(host, 'h1', 'conquest-title', 'Pocket Conquest');
   titleGroup.append(title);
 
   const stats = createElement(host, 'div', 'conquest-stats');
@@ -66,17 +66,30 @@ export function mount(host, options = {}) {
   // Footer Actions
   const controls = createElement(host, 'footer', 'conquest-controls');
   const actionBtn = createElement(host, 'button', 'conquest-btn conquest-btn-primary', 'Proceed');
-  const restartBtn = createElement(host, 'button', 'conquest-btn conquest-btn-outline', '🏳️ New Campaign');
+  const restartBtn = createElement(host, 'button', 'conquest-btn conquest-btn-outline', 'New Campaign');
   restartBtn.onclick = () => {
-    session = new PocketConquestSession(`conquest-${Date.now()}`, 3, 2);
+    if (disposed) return false;
+    const players = session.players;
+    const fresh = new PocketConquestSession(`conquest-${Date.now()}`, players.length, players[1].difficulty);
+    const snapshot = fresh.encodeSave();
+    if (files.newDocument) return files.newDocument(snapshot);
+    // Standalone play has no account document to detach.
+    if (host?.storage?.workspaceFileContext) return false;
+    restore(snapshot);
+    return true;
+  };
+
+  function restore(snapshot) {
+    session = PocketConquestSession.fromSave(snapshot);
     selectedSource = null;
     render();
-  };
+  }
 
   controls.append(actionBtn, restartBtn);
 
   main.append(mapSection, sidebar);
   root.append(header, main, controls);
+  sidebar.setAttribute?.('aria-live', 'polite');
 
   function executeAiTurnsIfNeeded() {
     while (session.phase !== 'over' && session.players[session.currentPlayer]?.kind === 'ai') {
@@ -119,11 +132,7 @@ export function mount(host, options = {}) {
           if (legal) {
             session.attack(selectedSource, territory.id, legal.max);
             selectedSource = null;
-            if (session.phase === 'over') {
-              render();
-            } else {
-              render();
-            }
+            render();
           }
         }
       }
@@ -159,14 +168,20 @@ export function mount(host, options = {}) {
     const territories = session.territories;
     territories.forEach(t => {
       const cell = createElement(host, 'button', `conquest-cell owner-${t.owner} region-${t.region}`);
+      cell.setAttribute?.('aria-pressed', String(selectedSource === t.id));
       if (selectedSource === t.id) cell.classList?.add('selected-source');
 
       const idTag = createElement(host, 'div', 'cell-id', `S-${t.id}`);
-      const armiesCount = createElement(host, 'div', 'cell-armies', `🎖️ ${t.armies}`);
-      const ownerName = createElement(host, 'div', 'cell-owner', t.owner === 0 ? 'BLUE (You)' : t.owner === 1 ? 'RED (AI 1)' : 'GREEN (AI 2)');
+      const armiesCount = createElement(host, 'div', 'cell-armies', `${t.armies}`);
+      const ownerName = createElement(host, 'div', 'cell-owner', t.owner === 0 ? 'You' : `AI ${t.owner}`);
 
+      cell.setAttribute?.('aria-label', `Sector S-${t.id}, ${ownerName.textContent}, ${t.armies} armies`);
       cell.append(idTag, armiesCount, ownerName);
-      cell.onclick = () => handleTerritoryClick(t);
+      cell.onclick = () => {
+        const focused = cell.ownerDocument?.activeElement === cell;
+        handleTerritoryClick(t);
+        if (focused) root.querySelectorAll('.conquest-cell')[t.id]?.focus({preventScroll:true});
+      };
       mapGrid.append(cell);
     });
   }
@@ -174,6 +189,8 @@ export function mount(host, options = {}) {
   function renderSidebar() {
     sidebar.replaceChildren();
     const state = session.state;
+    actionBtn.disabled = session.phase === 'over' ||
+      (session.phase === 'reinforce' && session.reinforcements > 0);
     turnBadge.textContent = `Turn ${state.turn}`;
     phaseBadge.textContent = `Phase: ${session.phase.toUpperCase()}`;
     armyBadge.textContent = session.phase === 'reinforce' ? `Reinforcements: ${session.reinforcements}` : `Player: ${session.currentPlayer === 0 ? 'YOU' : 'AI'}`;
@@ -183,12 +200,15 @@ export function mount(host, options = {}) {
     const directiveText = createElement(host, 'p', 'intel-text');
 
     if (session.phase === 'over') {
-      intelTitle.textContent = session.winner === 0 ? '🏆 VICTORY!' : '💀 DEFEAT';
-      directiveText.textContent = session.winner === 0 ? 'All enemy strongholds captured! The continent is secured under your banner.' : 'Your armies have been eliminated. Reorganize forces for a new campaign.';
+      armyBadge.textContent = 'Final tally';
+      intelTitle.textContent = state.result === 'human-win' ? 'Victory!' : 'Campaign over';
+      directiveText.textContent = state.result === 'human-win'
+        ? `You control all ${state.territories.length} sectors after ${state.turn} turns.`
+        : `You lost your last sector on turn ${state.turn}. Start a new campaign to try again.`;
       actionBtn.textContent = 'Campaign Finished';
       actionBtn.onclick = null;
     } else if (session.phase === 'reinforce') {
-      directiveText.textContent = session.reinforcements > 0 ? `Click your territories to station ${session.reinforcements} reinforcements.` : 'All reinforcements stationed. Ready to advance to the Attack phase.';
+      directiveText.textContent = session.reinforcements > 0 ? `Select a blue sector marked You to place a reinforcement. Remaining: ${session.reinforcements}.` : 'All reinforcements stationed. Ready to advance to the Attack phase.';
       actionBtn.textContent = 'Advance to Attack ▶';
       actionBtn.onclick = () => {
         if (session.reinforcements === 0) {
@@ -218,11 +238,11 @@ export function mount(host, options = {}) {
 
     // Territory summary
     const statusBox = createElement(host, 'div', 'conquest-card status-card');
-    const humanCount = session.territories.filter(t => t.owner === 0).length;
-    const ai1Count = session.territories.filter(t => t.owner === 1).length;
-    const ai2Count = session.territories.filter(t => t.owner === 2).length;
-
-    const tally = createElement(host, 'div', 'conquest-tally', `Territories: You ${humanCount} | AI 1: ${ai1Count} | AI 2: ${ai2Count}`);
+    const counts = state.players.map(player => {
+      const count = state.territories.filter(t => t.owner === player.id).length;
+      return `${player.id === 0 ? 'You' : 'AI ' + player.id} ${count}`;
+    });
+    const tally = createElement(host, 'div', 'conquest-tally', 'Territories: ' + counts.join(' | '));
     statusBox.append(tally);
 
     sidebar.append(intelBox, statusBox);
@@ -239,11 +259,7 @@ export function mount(host, options = {}) {
     id: 'pocket-conquest',
     title: 'Pocket Conquest',
     serialize: () => session.encodeSave(),
-    restore(snapshot) {
-      session = PocketConquestSession.fromSave(snapshot);
-      selectedSource = null;
-      render();
-    },
+    restore,
   });
 
   render();
