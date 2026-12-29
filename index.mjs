@@ -166,16 +166,22 @@ export function mount(host, options = {}) {
   function renderMap() {
     mapGrid.replaceChildren();
     const territories = session.territories;
+    const moves = selectedSource === null ? [] : session.phase === 'attack'
+      ? session.legalAttacks() : session.legalFortifies();
+    const targets = new Map(moves.filter(move => move.from === selectedSource).map(move => [move.to, move.max]));
     territories.forEach(t => {
       const cell = createElement(host, 'button', `conquest-cell owner-${t.owner} region-${t.region}`);
       cell.setAttribute?.('aria-pressed', String(selectedSource === t.id));
       if (selectedSource === t.id) cell.classList?.add('selected-source');
 
-      const idTag = createElement(host, 'div', 'cell-id', `S-${t.id}`);
+      const amount = targets.get(t.id);
+      const action = session.phase === 'attack' ? 'Attack' : 'Move';
+      if (amount) cell.classList?.add('legal-target');
+      const idTag = createElement(host, 'div', 'cell-id', amount ? `➜ S-${t.id}` : `S-${t.id}`);
       const armiesCount = createElement(host, 'div', 'cell-armies', `${t.armies}`);
       const ownerName = createElement(host, 'div', 'cell-owner', t.owner === 0 ? 'You' : `AI ${t.owner}`);
 
-      cell.setAttribute?.('aria-label', `Sector S-${t.id}, ${ownerName.textContent}, ${t.armies} armies`);
+      cell.setAttribute?.('aria-label', `Sector S-${t.id}, ${ownerName.textContent}, ${t.armies} armies${amount ? `, ${action} with ${amount} armies` : ''}`);
       cell.append(idTag, armiesCount, ownerName);
       cell.onclick = () => {
         const focused = cell.ownerDocument?.activeElement === cell;
@@ -217,7 +223,7 @@ export function mount(host, options = {}) {
         }
       };
     } else if (session.phase === 'attack') {
-      directiveText.textContent = selectedSource !== null ? `Sector S-${selectedSource} ready to assault. Tap an adjacent enemy territory.` : 'Tap an owned sector with >1 armies to target an assault, or finish attacks.';
+      directiveText.textContent = selectedSource !== null ? `Sector S-${selectedSource} ready to assault. Tap a marked enemy to attack with up to 3 armies.` : 'Tap an owned sector with >1 armies to target an assault, or finish attacks.';
       actionBtn.textContent = 'Finish Attacks -> Fortify ▶';
       actionBtn.onclick = () => {
         session.finishAttack();
@@ -225,7 +231,7 @@ export function mount(host, options = {}) {
         render();
       };
     } else if (session.phase === 'fortify') {
-      directiveText.textContent = selectedSource !== null ? `Moving armies from S-${selectedSource}. Tap an owned destination.` : 'Optionally reposition armies along connected lines, or pass turn.';
+      directiveText.textContent = selectedSource !== null ? `Moving armies from S-${selectedSource}. Tap a marked ally to move all available armies.` : 'Optionally reposition armies along connected lines, or pass turn.';
       actionBtn.textContent = 'Pass Fortify & End Turn ▶';
       actionBtn.onclick = () => {
         session.endTurn();

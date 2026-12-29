@@ -296,3 +296,12 @@
 }
 .learning-game-files button { min-height: 44px; }
 .learning-game-files [role="status"] { display: block; overflow-wrap: anywhere; }
+
+.pocket-conquest-app .conquest-cell.legal-target {
+  box-shadow: inset 0 0 0 3px white;
+  border-color: #102138;
+}
+.pocket-conquest-app .legal-target .cell-id {
+  opacity: 1;
+  font-weight: 800;
+}
