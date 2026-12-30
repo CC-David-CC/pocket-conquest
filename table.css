@@ -1,0 +1,307 @@
+.pocket-conquest-app {
+  --conquest-bg: #1c2331;
+  --conquest-card-bg: #263238;
+  --conquest-border: #37474f;
+  --conquest-text: #eceff1;
+  --conquest-accent: #3f51b5;
+  --conquest-accent-light: #5c6bc0;
+  --conquest-touch-target: 44px;
+}
+
+.pocket-conquest-app {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  /* Desktop sizes the content below the window caption. */
+  background: var(--conquest-bg);
+  color: var(--conquest-text);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  box-sizing: border-box;
+  padding: 12px;
+  gap: 12px;
+  overflow: auto;
+}
+
+.conquest-header {
+  display: flex;
+  flex-shrink: 0;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 2px solid var(--conquest-border);
+}
+
+.conquest-title {
+  font-size: 1.25rem;
+  font-weight: 700;
+  margin: 0;
+  color: #90caf9;
+}
+
+.conquest-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.conquest-badge {
+  background: #37474f;
+  border: 1px solid #455a64;
+  padding: 4px 10px;
+  border-radius: 16px;
+  font-weight: 600;
+  font-size: 0.85rem;
+  color: #ffffff;
+}
+
+.conquest-main {
+  display: flex;
+  flex: 1 0 auto;
+  gap: 12px;
+}
+
+.conquest-map-section {
+  flex: 1 1 540px;
+  background: var(--conquest-card-bg);
+  border-radius: 12px;
+  border: 1px solid var(--conquest-border);
+  padding: 12px;
+  box-sizing: border-box;
+}
+
+.conquest-map-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+  grid-template-rows: repeat(4, minmax(min-content, 1fr));
+  height: 100%;
+}
+
+.conquest-cell {
+  min-height: 64px;
+  min-width: 0;
+  border-radius: 8px;
+  border: 2px solid transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  cursor: pointer;
+  color: #ffffff;
+  font-weight: 600;
+  transition: all 0.15s ease;
+}
+
+.conquest-cell.owner-0 {
+  background: #1565c0;
+  border-color: #42a5f5;
+}
+
+.conquest-cell.owner-1 {
+  background: #c62828;
+  border-color: #ef5350;
+}
+
+.conquest-cell.owner-2 {
+  background: #2e7d32;
+  border-color: #66bb6a;
+}
+
+.conquest-cell.selected-source {
+  outline: 3px solid #ffeb3b;
+  transform: scale(1.04);
+  box-shadow: 0 0 10px rgba(255, 235, 59, 0.6);
+}
+
+.cell-id {
+  font-size: 0.7rem;
+  opacity: 0.8;
+}
+
+.cell-armies {
+  font-size: 1.15rem;
+  font-weight: 800;
+  margin: 2px 0;
+}
+
+.cell-owner {
+  font-size: 0.65rem;
+}
+
+.conquest-sidebar {
+  flex: 1 1 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.conquest-card {
+  background: var(--conquest-card-bg);
+  border: 1px solid var(--conquest-border);
+  border-radius: 12px;
+  padding: 16px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+
+.intel-title {
+  margin-top: 0;
+  font-size: 1rem;
+  color: #ffb74d;
+}
+
+.intel-text {
+  font-size: 0.95rem;
+  line-height: 1.4;
+  margin-bottom: 0;
+}
+
+.conquest-tally {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.conquest-controls {
+  display: flex;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.conquest-btn {
+  min-height: var(--conquest-touch-target);
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+  border: none;
+  font-size: 0.95rem;
+}
+
+.conquest-btn-primary {
+  background: #ffb74d;
+  color: #212121;
+}
+
+.conquest-btn-outline {
+  background: transparent;
+  color: #eceff1;
+  border: 1px solid #546e7a;
+}
+
+.pocket-conquest-app[data-tier="phone"] {
+  padding: 8px;
+  gap: 8px;
+}
+
+.pocket-conquest-app[data-tier="phone"] .conquest-main {
+  flex-direction: column;
+  flex-grow: 0;
+  gap: 8px;
+}
+
+.pocket-conquest-app[data-tier="phone"] .conquest-map-section {
+  flex: 0 0 auto;
+  padding: 5px;
+}
+
+.pocket-conquest-app[data-tier="phone"] .conquest-map-grid {
+  gap: 3px;
+  height: auto;
+}
+
+.pocket-conquest-app[data-tier="phone"] .cell-armies {
+  font-size: 0.95rem;
+}
+
+.pocket-conquest-app[data-tier="phone"] .conquest-cell {
+  padding: 2px;
+  min-height: 56px;
+}
+
+.pocket-conquest-app[data-tier="desktop"] .conquest-map-section {
+  flex: 1 1 600px;
+}
+
+.pocket-conquest-app[data-tier="desktop"] .conquest-sidebar {
+  flex: 0 1 300px;
+}
+
+.pocket-conquest-app[data-tier="4k"] {
+  --conquest-touch-target: 56px;
+}
+
+.pocket-conquest-app[data-tier="4k"] {
+  padding: 24px;
+  gap: 20px;
+  font-size: 1.3rem;
+}
+
+.pocket-conquest-app[data-tier="4k"] .conquest-title {
+  font-size: 2rem;
+}
+
+.pocket-conquest-app[data-tier="4k"] .cell-armies {
+  font-size: 1.8rem;
+}
+
+.pocket-conquest-app[data-tier="phone"] .conquest-sidebar {
+  flex: 0 0 auto;
+  gap: 6px;
+}
+
+.pocket-conquest-app[data-tier="phone"] .conquest-card {
+  padding: 8px;
+}
+
+.pocket-conquest-app[data-tier="phone"] .conquest-card h3,
+.pocket-conquest-app[data-tier="phone"] .conquest-card p {
+  margin: 0;
+}
+
+.pocket-conquest-app[data-tier="phone"] .conquest-controls {
+  flex-direction: row;
+}
+
+.pocket-conquest-app[data-tier="phone"] .conquest-controls > .conquest-btn {
+  flex: 1 1 110px;
+  width: auto;
+  padding: 6px;
+}
+
+.pocket-conquest-app[data-tier="phone"] .conquest-badge {
+  padding: 3px 6px;
+}
+
+.pocket-conquest-app .conquest-btn:disabled {
+  cursor: default;
+  opacity: .65;
+}
+
+.pocket-conquest-app .conquest-cell:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: -5px;
+}
+
+.conquest-header .learning-game-files { position: relative; max-width: 100%; font-size: .9rem; }
+.conquest-header .learning-game-files summary { cursor: pointer; padding: .6rem; min-height: 44px; box-sizing: border-box; }
+.conquest-header .learning-game-files[open] > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem;
+}
+.conquest-header .learning-game-files button { min-height: 44px; }
+.conquest-header .learning-game-files [role="status"] { display: block; overflow-wrap: anywhere; }
+
+.pocket-conquest-app .conquest-cell.legal-target {
+  box-shadow: inset 0 0 0 3px white;
+  border-color: #102138;
+}
+.pocket-conquest-app .legal-target .cell-id {
+  opacity: 1;
+  font-weight: 800;
+}

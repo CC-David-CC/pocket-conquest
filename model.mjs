@@ -11,6 +11,9 @@ import {
 import {makeLearningReport} from "@webos/learning-game-core/experience";
 import {battleOdds} from "@webos/learning-game-core/odds";
 
+import {linksFor, voyageState, winnerFor, validateVoyage, record, MISSIONS, goalOf, starsFor, REGIONS} from './archipelago.mjs';
+import {distribution} from './gunnery.mjs';
+import {baseFor, firePlan, pickMove, regroup} from './admiral.mjs';
 export {battleOdds};
 
 export const POCKET_CONQUEST_APP_ID = "pocket-conquest";
@@ -19,8 +22,6 @@ export const MAP_VERSION = "grid-6x4-v1";
 const COLUMNS = 6;
 const ROWS = 4;
 const TERRITORY_COUNT = COLUMNS * ROWS;
-const REGIONS = ["north-west", "north-east", "south-west", "south-east"];
-const EDGES = buildEdges();
 
 export class PocketConquestSession {
   #state;
@@ -43,7 +44,7 @@ export class PocketConquestSession {
     const territories = Array.from({length: TERRITORY_COUNT}, (_, id) => {
       const col = id % COLUMNS, row = Math.floor(id / COLUMNS);
       const owner = playerCount === 2 ? (col < 3 ? 0 : 1) : col < 2 ? 0 : col < 4 ? 1 : 2;
-      const border = EDGES[id].length < 4 || col === 2 || col === 3;
+      const border = linksFor({})[id].length < 4 || col === 2 || col === 3;
       return {id, owner, armies: border ? 4 : 3, region: regionFor(id)};
     });
     const state = {
@@ -64,6 +65,16 @@ export class PocketConquestSession {
     state.reinforcements = reinforcementsFor(state, 0);
     this.#state = state;
     this.#rng = rng;
+  }
+
+  static sail({seed="fair-winds",mission=-1,players=3,difficulty=2,humans=1,layout=0,rule="dominion"}={}) {
+    if(typeof seed!=="string"||!seed||seed.length>160)throw Error("Invalid chart seed.");
+    const m=MISSIONS[mission];
+    const count=m?m.rivals+1:players;
+    const original=new PocketConquestSession(seed,count,difficulty);
+    const state=voyageState(original.state,{mission,layout,humans,rule});
+    state.reinforcements=reinforcementsFor(state,0);
+    return new PocketConquestSession(state);
   }
 
   static fromSave(text) {
@@ -108,13 +119,13 @@ export class PocketConquestSession {
       appId: POCKET_CONQUEST_APP_ID,
       audience: "teen-adult",
       phase: this.#state.phase,
-      stars: this.#state.result === "human-win" ? 3 : 0,
+      stars: starsFor(this.#state),
       score: humanTerritories * 100,
       firstTry: this.#state.result === "human-win" ? 1 : 0,
       attempts: this.#state.turn,
       hintsUsed: 0,
       remaining: TERRITORY_COUNT - humanTerritories,
-      objectives: ["Take turns reinforcing, attacking, and fortifying until one player owns the map."],
+      objectives: [goalOf(this.#state)],
       details: {
         territoriesOwned: humanTerritories,
         attackLog: this.#state.attackLog.length,
@@ -129,6 +140,7 @@ export class PocketConquestSession {
   }
 
   legalFortifies(player = this.#state.currentPlayer) {
+    if(this.#state.voyage?.moved)return [];
     const result = [];
     const owned = this.#state.territories.filter(territory => territory.owner === player && territory.armies > 1);
     for (const source of owned) {
@@ -148,7 +160,9 @@ export class PocketConquestSession {
     }
     const target = this.#state.territories[territoryId];
     if (target.owner !== this.#state.currentPlayer) throw Error("Cannot reinforce another player.");
+    if(target.armies+count>100000)throw Error("Port capacity exceeded.");
     target.armies += count;
+    record(this.#state,'reinforce',territoryId,territoryId,count);
     this.#state.reinforcements -= count;
   }
 
@@ -158,7 +172,29 @@ export class PocketConquestSession {
     this.#state.phase = "attack";
   }
 
-  attack(from, to, dice) {
+  supply(id) {
+    const s=this.#state, p=s.territories[id];
+    if(s.voyage?.order!=="ready"||!oneOf(s.phase,["reinforce","attack"])||
+      !integer(id,0,23)||!p||p.owner!==s.currentPlayer||p.armies>99998)throw Error("Reserves unavailable.");
+    p.armies+=2;
+    s.voyage.order="supply";
+    record(s,"supply",id,id,2);
+  }
+
+  barrage(from,to) {
+    const s=this.#state;
+    if(s.phase!=="attack"||s.voyage?.order!=="ready"||!this.legalAttacks().some(m=>m.from===from&&m.to===to)||
+      s.territories[to].armies<2)throw Error("Choose a defended port in range.");
+    const target=s.territories[to];
+    const lost=Math.min(2,target.armies-1);
+    target.armies-=lost;
+    if(target.owner===0)s.voyage.lost+=lost;
+    s.voyage.order="barrage";
+    record(s,"barrage",from,to,lost);
+    return lost;
+  }
+
+  attack(from, to, dice, advance = "guard") {
     if (this.#state.phase !== "attack") throw Error("Attacks are not active.");
     const legal = this.legalAttacks().find(move => move.from === from && move.to === to);
     if (!legal) throw Error("Attack is not legal.");
@@ -166,7 +202,9 @@ export class PocketConquestSession {
     const source = this.#state.territories[from], target = this.#state.territories[to];
     const defendDice = Math.min(2, target.armies);
     const before = {fromArmies: source.armies, toArmies: target.armies, toOwner: target.owner};
-    const odds = battleOdds(dice, defendDice);
+    if(!oneOf(advance,["guard","all"]))throw Error("Invalid advance.");
+    const {attackerWins,defenderWins,total}=distribution(dice,defendDice);
+    const odds={attackerWins,defenderWins,total};
     const attackerRolls = Array.from({length: dice}, () => this.#rng.int(1, 6)).sort((left, right) => right - left);
     const defenderRolls = Array.from({length: defendDice}, () => this.#rng.int(1, 6)).sort((left, right) => right - left);
     let attackerLosses = 0, defenderLosses = 0;
@@ -182,13 +220,20 @@ export class PocketConquestSession {
         target.armies = 1;
       } else {
         captured = true;
-        const move = Math.max(1, Math.min(dice, source.armies - 1));
+        const move = advance==="all"?source.armies-1:Math.max(1, Math.min(dice, source.armies - 1));
         target.owner = source.owner;
         target.armies = move;
         source.armies -= move;
       }
     }
-    this.#state.attackLog.push({turn: this.#state.turn, from, to, dice, attackerRolls, defenderRolls, captured});
+    const v=this.#state.voyage;
+    if(v){
+      v.battles++;
+      if(source.owner===0){v.lost+=attackerLosses;if(captured)v.captures++}
+      if(before.toOwner===0)v.lost+=defenderLosses;
+      record(this.#state,captured?"take":"fire",from,to,10*attackerLosses+defenderLosses);
+    }
+    this.#state.attackLog.push({turn: this.#state.turn, from, to, dice, attackerRolls:[...attackerRolls], defenderRolls:[...defenderRolls], captured});
     if (this.#state.attackLog.length > 200) this.#state.attackLog.shift();
     this.#finishIfEliminated();
     this.#state.rngState = this.#rng.state;
@@ -208,6 +253,9 @@ export class PocketConquestSession {
     if (this.#state.phase !== "fortify") throw Error("Fortify is not active.");
     const legal = this.legalFortifies().find(move => move.from === from && move.to === to);
     if (!legal || !integer(count, 1, legal.max)) throw Error("Invalid fortify move.");
+    if(this.#state.territories[to].armies+count>100000)throw Error("Port capacity exceeded.");
+    if(this.#state.voyage)this.#state.voyage.moved=true;
+    record(this.#state,'move',from,to,count);
     this.#state.territories[from].armies -= count;
     this.#state.territories[to].armies += count;
   }
@@ -218,49 +266,61 @@ export class PocketConquestSession {
     this.#advancePlayer();
   }
 
-  runAiTurn(maxActions = 200) {
-    const player = this.#state.players[this.#state.currentPlayer];
-    if (this.#state.phase === "over" || player.kind !== "ai") throw Error("An AI turn is not active.");
-    const log = [];
-    for (let actions = 0; actions < maxActions && this.#state.phase !== "over"; actions++) {
-      if (this.#state.phase === "reinforce") {
-        if (this.#state.reinforcements === 0) {
-          this.finishReinforcement();
-          log.push({action: "finish-reinforcement"});
-          continue;
-        }
-        const target = aiReinforcementTarget(this.#state, player.id);
-        const count = this.#state.reinforcements;
-        this.placeReinforcement(target.id, count);
-        log.push({action: "reinforce", territory: target.id, count});
-        continue;
+  // The browser can present one decision at a time. A quick turn and an
+  // animated turn both go through these exact same legal actions.
+  aiStep() {
+    const s=this.#state,player=s.players[s.currentPlayer],tier=player.difficulty;
+    if (s.phase==="over"||player.kind!=="ai")throw Error("An AI turn is not active.");
+    const id=player.id;
+    if(s.phase==="reinforce"){
+      if(!s.reinforcements){
+        this.finishReinforcement();
+        return {action:"finish-reinforcement"};
       }
-      if (this.#state.phase === "attack") {
-        const move = aiAttackTarget(this.#state, player.id, player.difficulty);
-        if (move) {
-          log.push({action: "attack", from: move.from, to: move.to, dice: move.max});
-          this.attack(move.from, move.to, move.max);
-        } else {
-          this.finishAttack();
-          log.push({action: "finish-attack"});
-        }
-        continue;
-      }
-      if (this.#state.phase === "fortify") {
-        const move = aiFortifyTarget(this.#state, player.id);
-        if (move) {
-          const count = move.max;
-          log.push({action: "fortify", from: move.from, to: move.to, count});
-          this.fortify(move.from, move.to, count);
-        }
-        this.endTurn();
-        log.push({action: "end-turn"});
-        return log;
-      }
+      const t=s.voyage?baseFor(s,id,tier):aiReinforcementTarget(s,id);
+      const count=s.reinforcements;
+      this.placeReinforcement(t.id,count);
+      return {action:"reinforce",territory:t.id,count};
     }
-    if (maxActions <= 0) throw Error("AI action budget must be positive.");
-    if (this.#state.phase !== "over") throw Error("AI turn exceeded its action budget.");
-    return log;
+    if(s.phase==="attack"){
+      if(s.voyage?.order==="ready"&&tier!==1){
+        const plan=firePlan(s,this.legalAttacks(),tier);
+        const siege=plan.find(a=>s.territories[a.to].armies>=3&&a.odds<.8&&a.odds>.28);
+        if(tier===3&&siege&&siege.pressure>=5){
+          const count=this.barrage(siege.from,siege.to);
+          return {action:"barrage",from:siege.from,to:siege.to,count};
+        }
+        const t=plan[0]?.from??baseFor(s,id,tier).id;
+        this.supply(t);
+        return {action:"supply",territory:t,count:2};
+      }
+      const m=s.voyage?pickMove(s,this.legalAttacks(),tier):aiAttackTarget(s,id,tier);
+      if(!m){
+        this.finishAttack();
+        return {action:"finish-attack"};
+      }
+      const advance=s.voyage&&tier>1&&(neighboringEnemies(s,s.territories[m.from]).length===1||tier===3&&s.territories[m.from].armies>5&&m.pressure>=3)?"all":"guard";
+      const result=this.attack(m.from,m.to,m.max,advance);
+      return {action:"attack",from:m.from,to:m.to,dice:m.max,result};
+    }
+    const m=s.voyage?regroup(s,this.legalFortifies(),tier):aiFortifyTarget(s,id);
+    if(m){
+      this.fortify(m.from,m.to,m.max);
+      if(!s.voyage)this.endTurn();
+      return {action:"fortify",from:m.from,to:m.to,count:m.max};
+    }
+    this.endTurn();
+    return {action:"end-turn"};
+  }
+
+  runAiTurn(maxActions=200){
+    if(!integer(maxActions,1,100000))throw Error("AI action budget must be positive.");
+    const log=[],turn=this.#state.turn;
+    do{
+      log.push(this.aiStep());
+      if(this.#state.phase==="over"||turn!==this.#state.turn)return log;
+    }while(log.length<maxActions);
+    throw Error("AI turn exceeded its action budget.");
   }
 
   encodeSave() {
@@ -269,11 +329,17 @@ export class PocketConquestSession {
   }
 
   explanation() {
+    if (this.#state.phase === "over" && this.#state.voyage) return `Player ${this.#state.winner+1} wins.`;
     if (this.#state.phase === "over") return this.#state.result === "human-win" ? "Player 1 wins." : "Player 1 was eliminated.";
     return `Player ${this.#state.currentPlayer + 1}, ${this.#state.phase}.`;
   }
 
   #finishIfEliminated() {
+    if(this.#state.voyage){
+      const result=winnerFor(this.#state);
+      if(result)Object.assign(this.#state,{winner:result.winner,result:result.end,phase:"over",reinforcements:0});
+      return;
+    }
     const humanOwns = this.#state.territories.some(territory => territory.owner === 0);
     const owners = new Set(this.#state.territories.map(territory => territory.owner));
     if (!humanOwns) {
@@ -291,30 +357,20 @@ export class PocketConquestSession {
     for (let offset = 1; offset <= this.#state.players.length; offset++) {
       const candidate = (this.#state.currentPlayer + offset) % this.#state.players.length;
       if (this.#state.territories.some(territory => territory.owner === candidate)) {
+        const v=this.#state.voyage;
+        if(v){
+          if(candidate<=this.#state.currentPlayer)v.round++;
+          v.order="ready";v.moved=false;
+        }
         this.#state.currentPlayer = candidate;
         this.#state.turn++;
         this.#state.phase = "reinforce";
         this.#state.reinforcements = reinforcementsFor(this.#state, candidate);
+        if(v)this.#finishIfEliminated();
         return;
       }
     }
     this.#finishIfEliminated();
-  }
-}
-
-function buildEdges() {
-  const edges = Array.from({length: TERRITORY_COUNT}, () => []);
-  for (let row = 0; row < ROWS; row++) {
-    for (let col = 0; col < COLUMNS; col++) {
-      const id = row * COLUMNS + col;
-      if (col + 1 < COLUMNS) connect(id, id + 1);
-      if (row + 1 < ROWS) connect(id, id + COLUMNS);
-    }
-  }
-  return edges;
-  function connect(left, right) {
-    edges[left].push(right);
-    edges[right].push(left);
   }
 }
 
@@ -324,7 +380,7 @@ function regionFor(id) {
 }
 
 function neighboringEnemies(state, territory) {
-  return EDGES[territory.id].map(id => state.territories[id]).filter(other => other.owner !== territory.owner);
+  return linksFor(state)[territory.id].map(id => state.territories[id]).filter(other => other.owner !== territory.owner);
 }
 
 function regionControlled(state, player, region) {
@@ -341,7 +397,7 @@ function reinforcementsFor(state, player) {
 function legalAttacks(state, player) {
   return state.territories
     .filter(territory => territory.owner === player && territory.armies > 1)
-    .flatMap(source => EDGES[source.id]
+    .flatMap(source => linksFor(state)[source.id]
       .map(id => state.territories[id])
       .filter(target => target.owner !== player)
       .map(target => ({from: source.id, to: target.id, max: Math.min(3, source.armies - 1)})));
@@ -352,7 +408,7 @@ function pathWithinOwnership(state, from, to, player) {
   const queue = [from], seen = new Set(queue);
   while (queue.length) {
     const current = queue.shift();
-    for (const next of EDGES[current]) {
+    for (const next of linksFor(state)[current]) {
       if (state.territories[next].owner !== player || seen.has(next)) continue;
       if (next === to) return true;
       seen.add(next);
@@ -392,7 +448,8 @@ function aiFortifyTarget(state, player) {
 }
 
 function validatePayload(state) {
-  if (!exactKeys(state, ["version", "mapVersion", "seed", "rngState", "players", "currentPlayer", "phase",
+  const voyage=plainObject(state)&&Object.hasOwn(state,"voyage");
+  if (!exactKeys(state, [...(voyage?["voyage"]:[]),"version", "mapVersion", "seed", "rngState", "players", "currentPlayer", "phase",
     "reinforcements", "winner", "result", "turn", "territories", "attackLog"]) ||
     state.version !== POCKET_CONQUEST_CONTENT_VERSION || state.mapVersion !== MAP_VERSION ||
     typeof state.seed !== "string" || !integer(state.rngState, 0, 0xffffffff) ||
@@ -400,12 +457,12 @@ function validatePayload(state) {
     !integer(state.currentPlayer, 0, state.players.length - 1) ||
     !["reinforce", "attack", "fortify", "over"].includes(state.phase) ||
     !integer(state.reinforcements, 0, 1000) || !(state.winner === null || integer(state.winner, 0, state.players.length - 1)) ||
-    !(state.result === null || ["human-win", "human-eliminated"].includes(state.result)) ||
+    !(state.result === null || ["human-win", "human-eliminated",...(voyage?["fleet-win","beacon-lost","tide-out"]:[])].includes(state.result)) ||
     !integer(state.turn, 1, 100000) || !Array.isArray(state.territories) || state.territories.length !== TERRITORY_COUNT ||
     !Array.isArray(state.attackLog) || state.attackLog.length > 200) throw Error("Invalid Pocket Conquest snapshot.");
   state.players.forEach((player, id) => {
     if (!exactKeys(player, ["id", "kind", "difficulty"]) || player.id !== id ||
-        (id === 0 ? player.kind !== "human" || player.difficulty !== null :
+        (id === 0 || voyage && player.kind === "human" ? player.kind !== "human" || player.difficulty !== null :
           player.kind !== "ai" || !integer(player.difficulty, 1, 3))) throw Error("Invalid conquest player.");
   });
   const owners = new Set();
@@ -415,8 +472,14 @@ function validatePayload(state) {
         territory.region !== regionFor(id)) throw Error("Invalid conquest territory.");
     owners.add(territory.owner);
   });
+  if(voyage){
+    validateVoyage(state);
+    const finish=winnerFor(state);
+    if(finish?state.phase!=="over"||state.winner!==finish.winner||state.result!==finish.end:state.phase==="over")
+      throw Error("Invalid voyage result.");
+  }
   if (state.phase === "over") {
-    if (state.winner === null || !["human-win", "human-eliminated"].includes(state.result)) throw Error("Invalid conquest outcome.");
+    if (state.winner === null || !state.result) throw Error("Invalid conquest outcome.");
   } else if (state.result !== null || state.winner !== null || !owners.has(state.currentPlayer)) {
     throw Error("Invalid active conquest turn.");
   }
@@ -427,7 +490,7 @@ function validatePayload(state) {
   for (const entry of state.attackLog) {
     if (!exactKeys(entry, ["turn", "from", "to", "dice", "attackerRolls", "defenderRolls", "captured"]) ||
         !integer(entry.turn, 1, state.turn) || !integer(entry.from, 0, TERRITORY_COUNT - 1) ||
-        !integer(entry.to, 0, TERRITORY_COUNT - 1) || !EDGES[entry.from].includes(entry.to) ||
+        !integer(entry.to, 0, TERRITORY_COUNT - 1) || !linksFor(state)[entry.from].includes(entry.to) ||
         !integer(entry.dice, 1, 3) || !Array.isArray(entry.attackerRolls) || entry.attackerRolls.length !== entry.dice ||
         !Array.isArray(entry.defenderRolls) || ![1, 2].includes(entry.defenderRolls.length) ||
         ![...entry.attackerRolls, ...entry.defenderRolls].every(value => integer(value, 1, 6)) ||

@@ -1,71 +1,26 @@
-# Pocket Conquest — core rules
+# The Lantern Straits
 
-Audience: teen and adult. This is the full Risk-style tabletop game: armies,
-attacks, captures, elimination, and a single-player win. Tile Islands is the
-separate kid-friendly variant.
+## Chart
 
-## Canonical state
+All 24 islands retain their original numeric IDs. The four regions each contain six islands. Open Water uses horizontal and vertical routes. Crosswinds adds diagonal passages. Narrows closes selected passages and opens new crossings. The renderer reads the same adjacency list as the rules. Rotating the display changes only the chart orientation.
 
-```
-session = {
-  version, seed, rngState, phase: "reinforce" | "attack" | "fortify" | "over",
-  map: {territories: [{id, owner, armies, region}], edges: [[a,b], ...]},
-  players: [{id, kind: "human" | "ai", difficulty}],
-  turn, winner, attackLog
-}
-```
+## Turn
 
-The map is a fixed authored graph with 24 territories in 4–5 regions. The
-graph owns legality; presentation later draws from the same edges.
+1. Receive the greater of three ships or one per three owned islands rounded down. Add two per complete region. Reinforce before attacking.
+2. Attack adjacent enemy ports from a fleet with at least two ships. Roll up to three dice while keeping one guard. Defense rolls up to two dice. Compare sorted pairs, highest first. In each pair the lower side loses one ship, with ties favoring defense. On capture, move one ship per attack die or all but one. Newly captured ports can attack on the same turn.
+3. Once per turn, before fortifying, use either reserves (+2 friendly ships) or barrage (sink up to two ships in range, leaving at least one defender). An unused order lapses.
+4. Optionally transfer any number of spare ships through an unbroken friendly route, once. End the turn to pass to the next surviving fleet.
 
-## Turn order
+The combat preview enumerates every ordered dice outcome for a single volley. For sustained attack, it weights the remaining positions recursively, using maximum dice after the initial volley. The row labels show attacker losses first. For unusually large files with either stack over 120 ships only the single-volley forecast is shown. AI difficulty changes decisions, with the same income and dice for everyone. Fast-forward invokes the same step function as animation.
 
-1. Reinforce: awarded armies equal to `max(3, territories/3)` plus complete
-   region bonuses. AI difficulty changes aggression, never awarded armies or
-   dice.
-2. Attack: choose an owned source with at least 2 armies and an adjacent enemy.
-   The attacker rolls up to 3 dice and must leave 1 army behind; the defender
-   rolls up to 2 dice. Highest dice pair off in descending order; the defender
-   wins ties. Losses are removed one-to-one. Capturing moves armies and may end
-   the game.
-3. Fortify: one move from an owned territory along a path of owned
-   territories; source must keep 1 army.
+## Objectives and medals
 
-## AI
+The six voyages each have a different objective. Mission clocks count rounds, including all opponents. In The Long Watch, losing either beacon immediately ends the defense. Protect both for four enemy rounds or defeat all opponents earlier. Earn three stars with at most 20 ships lost and two with at most 28. In the other voyages, the briefing gives the three-star, two-star and final round. Each difficulty records its own best rating.
 
-The AI has no hidden information. It evaluates legal moves with a one-ply
-heuristic and picks:
+In a skirmish or pass-and-play match, choose 16 islands, three capitals or every island. An eliminated local player is skipped. In a solo game, loss of the human fleet ends the match.
 
-- reinforcement on the most threatened border territory;
-- the attack with the highest positive expected value within its dice budget;
-- fortification toward the frontier with the weakest ratio.
+## Compatibility
 
-Difficulty changes aggression and allocation policy. The AI can never exceed
-its budget, teleport armies, or roll dice the player could not roll.
+`model.mjs` validates the existing `pocket-conquest-core-1` save envelope, `grid-6x4-v1` map IDs, stored RNG, player roster, territorial ownership and bounded battle log. The optional `voyage` record holds route and mission choices, round, order and move flags, totals and the latest 48 orders. Legacy saves omit that record, including after a round trip. The older HTML board remains available for a host without a 2D context.
 
-## Win and loss
-
-Owning all territories wins. A player eliminated by another AI remains
-eliminated. A turn is not decided by elapsed time.
-
-## Seeded behavior
-
-One RNG stream resolves dice. Replaying the same seed and same legal commands
-reproduces every battle, including AI choices.
-
-## Snapshot
-
-Store version, seed, RNG state, full territory ownership and army counts,
-player order and AI settings, phase, turn, winner, and attack log. Validation
-rejects disconnected claimed paths, negative armies, missing owners, and
-illegal adjacency moves.
-
-## Pure tests before a view
-
-- Legal move generation for every phase.
-- 3v2, 2v1, and 1v1 dice outcomes and tie-breaking.
-- Armies are conserved and a source always retains at least one army.
-- Region bonuses and reinforcement minimums.
-- Greedy AI never issues an illegal command and never exceeds budget.
-- Elimination and sole-owner victory.
-- Exact snapshot round-trip for a battle sequence.
+A snapshot taken between the last reinforcement and the attack phase is valid. Undo restores a local pre-decision snapshot. Rolling dice, ending a turn, loading a board or closing the app discards that undo history.

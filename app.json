@@ -2,8 +2,8 @@
   "id": "pocket-conquest",
   "name": "Pocket Conquest",
   "category": "Games",
-  "version": "0.1.0",
-  "description": "Tactical turn-based tabletop territory conquest featuring dice combat, army reinforcements, and strategic fortification across a 24-sector regional map.",
+  "version": "1.0.0",
+  "description": "Command a fleet across the Lantern Straits in six naval missions, skirmishes and local pass-and-play battles for up to three players.",
   "entry": "index.mjs",
   "window": {
     "title": "Pocket Conquest",

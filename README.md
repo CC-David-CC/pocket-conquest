@@ -1,42 +1,36 @@
 # Pocket Conquest
 
-Tactical turn-based tabletop territory conquest featuring dice combat, army reinforcements, and strategic fortification across a 24-sector regional map.
+Lead a blue-sailed fleet across the Lantern Straits. Play the six connected voyages, set up a custom skirmish or pass the helm between two or three local players. Open **APPs → Games → Learning & Strategy → Pocket Conquest** on [ksu.codes](https://ksu.codes/).
 
-![Gameplay in a desktop WebOS window](docs/desktop.png)
+![The Lantern Straits](assets/cover.webp)
 
-[Phone view](docs/phone.png) · [Game rules](docs/CORE-RULES.md)
+## Your first voyage
 
-The earlier release candidate opened from Games → Learning & Strategy. The browser check played a turn and closed the window on phone, 1080p and 4K layouts. These screenshots show synthetic gameplay.
+1. Pick **Play campaign** and **Set sail**. Tap **Place all** and choose Skerry, the blue fleet beside the first lighthouse.
+2. Choose **Attack**. Pick a lit rival island to see the odds. Roll once with **Fire once**, or keep firing with **Press attack**. You can stop after any exchange.
+3. Take West Light and East Light to guide the fleet home. Later voyages introduce a blockade, region control, defense, capitals and majority control.
+4. On longer voyages, finish your attacks, **Fortify** along a friendly route and end the turn. Watch the rivals or fast-forward through the same decisions.
 
-Run the native suite in the WebOS npm workspace with `node --test tests/*.test.mjs` from this directory.
+The **Captain’s log** lists current income, objectives and the last 48 orders. Tap an objective to open it. Pinch to zoom and drag the chart to pan. With a keyboard, use arrows or WASD, Enter or Space, Ctrl+Z for undo, + or − for zoom, M for sound and Esc for the menu. A recorded dice roll cannot be undone.
 
-Use **Game files → Save** to keep a round as `.pocket-conquest.json`. Open that file from WebOS Files to continue playing. Anon files last for this browser tab. Register before leaving to keep them in your account.
+Music and effects are adjustable separately. Options include high contrast and reduced motion. Rival moves and sustained fire pause when the window loses focus.
 
-## Saving a turn
+## Save and continue
 
-Select a blue sector marked **You** to place a reinforcement. When the count reaches zero, **Advance to Attack** becomes available.
-You can save and reopen the board at this point, including older files saved
-between placing the last piece and advancing.
+Quick resume keeps the latest unfinished game separately from named files. Guests use temporary tab storage. Signed-in records belong to the same browser and workspace owner. A browser that blocks storage keeps progress in memory.
 
-**New Campaign** starts a separate untitled game. Choose Cancel to keep unsaved
-progress, or Discard to start over. Your earlier file stays in Files. Use a
-new name when saving the next board, and save its progress before transferring
-your workspace.
+Use **Game files → Save** for a named `.pocket-conquest.json` file. On a phone, open the game menu first. Use **Save as** for a separate copy. Opening a file checks its revision. Starting a different voyage detaches the previous filename after the host’s unsaved-change check. Save an untitled board before transferring a workspace. Boards from the previous edition keep their original turn rules and map.
 
-Node tests cover saved positions, malformed counters, turn summaries and
-file handling with an in-memory host. They do not require a graphics device.
-See the browser results below.
+## Build and verify
 
-## WebOS compatibility review · 15 December 2026
+Run from this directory with Node 24 and npm.
 
-The sampled production build (`823a51db`) could save a board after the final reinforcement and then reject it on reopen. The preview (`e517f454`) accepts that checkpoint before **Advance to Attack**. **New Campaign** detaches the previous filename when you start over.
+```sh
+npm ci --workspaces=false --prefix "$PWD"
+node --test tests/*.test.mjs
+node build.mjs
+```
 
-All 15 Node tests passed with learning-game-core `d7a77e4a`. They covered board recovery, invalid counters and victory and loss summaries.
+The dependency lock pins the learning core by commit and integrity. The production bundle is self-contained in `dist`. Run `node build.mjs --demo` and serve that directory over HTTP for standalone play without the WebOS file picker.
 
-The guest preview passed six automated Chromium runs on NVIDIA hardware and SwiftShader software rendering at 390, 820 and 1366 pixels wide. The tests recovered the final reinforcement, played a round and finished from a late save. The first task appeared in 0.79–1.16 seconds after launch on the test host. The two smaller layouts used touch emulation. A separate signed-in run saved progress on NVIDIA hardware. A fresh SwiftShader session recovered the same visible progress and downloaded identical file bytes through Files. Physical mobile devices, agent commands and this build on the public site still need separate checks.
-
-The tested tasks worked with software rendering. The browser tests checked the graphics adapter independently with WebGL pixel readbacks. They do not establish a hardware GPU requirement.
-
-**Agent and transfer behavior.** Use the visible controls in a shared session. The offline checks found that calling the model directly can change the save without updating the screen. No standalone agent command interface is certified.
-
-Save a new round under a free filename before transferring it. In an in-memory Files test, saving and the workspace transfer callback produced identical bytes for the same progress. The test also confirmed that a stale revision or changed account blocks an update. A live transfer between devices remains unverified.
+See [rules and save compatibility](docs/CORE-RULES.md) and [art and music credits](ASSETS.md).
